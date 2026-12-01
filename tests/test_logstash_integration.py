@@ -570,6 +570,14 @@ class TestLogstashIntegration(unittest.TestCase):
         self.assertEqual(minimal["http"]["response"].get("status_code"), 200)
         self.assertNotIn("code", minimal.get("error", {}), "a '-' win32 status must leave error.code unset")
 
+    def validate_raw_line_stored_once(self, output_dir: Path):
+        """Verify each processed event keeps the raw line in event.original and has no message copy."""
+        events = self.load_processed_events(output_dir)
+        self.assertTrue(events, "Expected processed events")
+        for event in events:
+            self.assertNotIn("message", event, "message duplicates event.original and must be removed")
+            self.assertTrue(event.get("event", {}).get("original"), "event.original must hold the raw line")
+
     def validate_cloudfront_cache_fields(self, output_dir: Path, expected: Dict[str, Dict]):
         """Verify the aws.cloudfront cache and latency fields of processed CloudFront events.
 
@@ -601,6 +609,7 @@ class TestLogstashIntegration(unittest.TestCase):
 
         # Validate output counts
         self.validate_output_counts(output_dir, "https")
+        self.validate_raw_line_stored_once(output_dir)
 
         # Validate URL field parsing (path_parts, query_params, query_parts)
         self.validate_url_field_parsing(output_dir)
@@ -619,6 +628,7 @@ class TestLogstashIntegration(unittest.TestCase):
 
         # Validate output counts
         self.validate_output_counts(output_dir, "ftp")
+        self.validate_raw_line_stored_once(output_dir)
 
     def test_cloudfront_log_processing(self):
         """Test processing of CloudFront legacy W3C tab-delimited logs."""
@@ -631,6 +641,7 @@ class TestLogstashIntegration(unittest.TestCase):
 
         # Validate output counts
         self.validate_output_counts(output_dir, "cloudfront")
+        self.validate_raw_line_stored_once(output_dir)
 
         # time-taken (seconds) becomes milliseconds; cache fields come from the trailing columns
         self.validate_cloudfront_cache_fields(
@@ -666,6 +677,7 @@ class TestLogstashIntegration(unittest.TestCase):
         self.assertTrue(success, "Logstash pipeline failed for CloudFront JSON logs")
 
         self.validate_output_counts(output_dir, "cloudfront-json")
+        self.validate_raw_line_stored_once(output_dir)
 
         self.validate_cloudfront_cache_fields(
             output_dir,
