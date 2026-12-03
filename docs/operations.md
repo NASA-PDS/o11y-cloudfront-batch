@@ -252,7 +252,7 @@ Logstash keeps retrying and the persisted queue holds the events, so nothing is 
    ```
 
    There is no redundancy until the replicas are restored. Repeat both requests if the second is refused.
-3. Raise `ebs_volume_gb` (and `ebs_iops` for large volumes) for the domain in `cds-infra-deploy` and apply it. A gp3 volume is at most 3072 GB per node for `r6g.xlarge.search`.
+3. Raise `ebs_volume_gb` (and `ebs_iops` for large volumes) for the domain in `cds-infra-deploy` and apply it. The limits, the IOPS minimum, and the blue/green behavior are in [Storage size and IOPS](https://github.com/NASA-PDS/o11y-platform/blob/main/terraform/opensearch/README.md#storage-size-and-iops).
 4. Restore redundancy once the volume change finishes: `PUT pds-weblogs-*/_settings` with `{"index.number_of_replicas": 1}`.
 5. Confirm indexing resumed: `events.out` moves in `_node/stats/pipelines/<node>` and the newest `@timestamp` in the current month's index reaches the present.
 
