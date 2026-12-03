@@ -56,7 +56,8 @@ class TestLogstashIntegration(unittest.TestCase):
             "duplicate_sources": 0,
             "processed_logs": 20,
             # 5 deliberately invalid lines + the truncated IIS FTP fragment ("elClosed"); the IIS data-channel
-            # lines (sc-status "-") parse and are dropped as non-RETR commands
+            # lines (sc-status "-") and the non-FTP text sent to the FTP port ("sec-ch-ua-full-version-list:", "++")
+            # parse and are dropped as non-RETR commands
             "corrupt_logs": 6,
         },
         "cloudfront": {
@@ -66,7 +67,8 @@ class TestLogstashIntegration(unittest.TestCase):
             "template_errors": 0,
             "empty_user_agents": 1,  # line with "-" user-agent
             "duplicate_sources": 0,
-            "processed_logs": 2,  # 200 OK + 404 (failure outcome, no special tag)
+            # 200 OK + 404 (failure outcome, no special tag) + 5 /data/store/ organization lines
+            "processed_logs": 7,
             "corrupt_logs": 0,
         },
         "cloudfront-json": {
@@ -76,7 +78,8 @@ class TestLogstashIntegration(unittest.TestCase):
             "template_errors": 0,
             "empty_user_agents": 1,  # 403 record with cs(User-Agent) = "-"
             "duplicate_sources": 0,
-            "processed_logs": 2,  # 200 GET /portal/ + 302 GET with query string
+            # 200 GET /portal/ + 302 GET with query string + 2 /data/store/ organization lines
+            "processed_logs": 4,
             "corrupt_logs": 0,
         },
     }
@@ -598,6 +601,23 @@ class TestLogstashIntegration(unittest.TestCase):
             self.assertNotIn("duration", event.get("event", {}), "event.duration must not carry CloudFront timings")
             self.assertEqual(event.get("temp", {}), {}, "CloudFront staging fields must not be left in [temp]")
 
+    def validate_cloudfront_organizations(self, output_dir: Path, expected: Dict[str, str]):
+        """Verify organization.name of EN CloudFront events, which is derived from /data/store/<node>/ paths.
+
+        Args:
+            output_dir: Pipeline output directory.
+            expected: Per source address, the expected organization.name.
+        """
+        by_source = {e.get("source", {}).get("address"): e for e in self.load_processed_events(output_dir)}
+        for address, organization in expected.items():
+            self.assertIn(address, by_source, f"Expected a processed CloudFront event for {address}")
+            event = by_source[address]
+            self.assertEqual(
+                event.get("organization", {}).get("name"),
+                organization,
+                f"organization.name for {address} ({event.get('url', {}).get('path')})",
+            )
+
     def test_https_log_processing(self):
         """Test processing of HTTPS logs."""
         if "https" not in self.ENABLED_CONFIGS:
@@ -629,6 +649,22 @@ class TestLogstashIntegration(unittest.TestCase):
         # Validate output counts
         self.validate_output_counts(output_dir, "ftp")
         self.validate_raw_line_stored_once(output_dir)
+
+        # Each event field that ECS defines as a single value must not be an array
+        events = self.load_processed_events(output_dir)
+        for event in events:
+            outcome = event.get("event", {}).get("outcome")
+            self.assertNotIsInstance(outcome, list, f"event.outcome must be a single value: {event.get('message')}")
+
+        # The kept IIS FTP RETR line replaces the common defaults instead of appending to them
+        retr = [e for e in events if "RETR /insight/superseded/" in e.get("message", "")]
+        self.assertEqual(1, len(retr), "Expected 1 processed IIS FTP RETR event")
+        retr_event = retr[0]["event"]
+        self.assertEqual("RETR", retr_event["action"])
+        self.assertEqual(["file", "network"], retr_event["category"])
+        self.assertEqual(["access", "info"], retr_event["type"])
+        self.assertEqual("success", retr_event["outcome"])
+        self.assertNotIn("ftp", retr[0], "ftp.command must not leave an empty ftp object behind")
 
     def test_cloudfront_log_processing(self):
         """Test processing of CloudFront legacy W3C tab-delimited logs."""
@@ -666,6 +702,21 @@ class TestLogstashIntegration(unittest.TestCase):
             },
         )
 
+        # /data/store/<node>/ sets the node (lower case, like the dashboard prefixes); anything else,
+        # including a bare /data/store/<node> or an upper-case folder, stays en
+        self.validate_cloudfront_organizations(
+            output_dir,
+            {
+                "198.51.100.194": "img",
+                "198.51.100.8": "sbn",
+                "203.0.113.42": "en",
+                "198.51.100.9": "en",
+                "198.51.100.10": "en",
+                "198.51.100.11": "en",
+                "198.51.100.12": "en",
+            },
+        )
+
     def test_cloudfront_json_log_processing(self):
         """Test processing of CloudFront JSON Standard Logging v2 logs."""
         if "cloudfront-json" not in self.ENABLED_CONFIGS:
@@ -698,6 +749,16 @@ class TestLogstashIntegration(unittest.TestCase):
                     "time_taken_ms": 1.0,
                     "time_to_first_byte_ms": 1.0,
                 },
+            },
+        )
+
+        # /data/store/<node>/ sets the node; anything else stays en
+        self.validate_cloudfront_organizations(
+            output_dir,
+            {
+                "198.51.100.42": "en",
+                "198.51.100.43": "ppi",
+                "198.51.100.44": "en",
             },
         )
 

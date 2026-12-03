@@ -126,7 +126,7 @@ config/logstash/config/
 | `http.response.substatus` | IIS sub-status code, e.g. `6` for a `404.6` response (IIS web events only) |
 | `user_agent.original` | User agent string |
 | `event.start` | Request timestamp |
-| `organization.name` | Node ID (set by the input) |
+| `organization.name` | Node ID (set by the input). EN CloudFront requests for `/data/store/<node>/...` (`atm`, `geo`, `img`, `naif`, `ppi`, `rings`, `sbn`) get that node; other EN CloudFront requests keep `en` |
 | `event.dataset` | Source, e.g. `en.http`, `naif.ftp` |
 | `aws.cloudfront.result_type`, `.response_result_type`, `.detailed_result_type` | CloudFront cache result, e.g. `Hit`, `Miss`, `Error` (CloudFront events only) |
 | `aws.cloudfront.edge_location` | CloudFront edge location, e.g. `FRA56-P2` (CloudFront events only) |
@@ -149,7 +149,7 @@ Each node has one pipeline, built from `inputs/pds-input-s3-<node>.conf`.
 | RINGS | `rings/` | pds-rings.seti.org, opus.pds-rings.seti.org | `rings.http` |
 | SBN | `sbn/` | sbn.psi.edu, sbnapps.psi.edu, pds-smallbodies.astro.umd.edu | `sbn.http` |
 
-EN polls every 15 minutes; the other nodes every 2 hours. Set `LOG_YEARS` to load only some years of the backlog ([runbook](docs/operations.md#loading-specific-years)).
+EN polls every 15 minutes; the other nodes every 2 hours. `LOG_YEARS` selects which years of the backlog to load and is required by the deploy script ([runbook](docs/operations.md#loading-specific-years)).
 
 ## S3 log sync (deprecated)
 
