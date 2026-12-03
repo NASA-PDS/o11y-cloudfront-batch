@@ -654,10 +654,10 @@ class TestLogstashIntegration(unittest.TestCase):
         events = self.load_processed_events(output_dir)
         for event in events:
             outcome = event.get("event", {}).get("outcome")
-            self.assertNotIsInstance(outcome, list, f"event.outcome must be a single value: {event.get('message')}")
+            self.assertNotIsInstance(outcome, list, f"event.outcome must be a single value: {event.get('event', {}).get('original')}")
 
         # The kept IIS FTP RETR line replaces the common defaults instead of appending to them
-        retr = [e for e in events if "RETR /insight/superseded/" in e.get("message", "")]
+        retr = [e for e in events if "RETR /insight/superseded/" in e.get("event", {}).get("original", "")]
         self.assertEqual(1, len(retr), "Expected 1 processed IIS FTP RETR event")
         retr_event = retr[0]["event"]
         self.assertEqual("RETR", retr_event["action"])
