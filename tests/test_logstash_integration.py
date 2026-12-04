@@ -573,6 +573,14 @@ class TestLogstashIntegration(unittest.TestCase):
         self.assertEqual(minimal["http"]["response"].get("status_code"), 200)
         self.assertNotIn("code", minimal.get("error", {}), "a '-' win32 status must leave error.code unset")
 
+    def validate_raw_line_stored_once(self, output_dir: Path):
+        """Verify each processed event keeps the raw line in event.original and has no message copy."""
+        events = self.load_processed_events(output_dir)
+        self.assertTrue(events, "Expected processed events")
+        for event in events:
+            self.assertNotIn("message", event, "message duplicates event.original and must be removed")
+            self.assertTrue(event.get("event", {}).get("original"), "event.original must hold the raw line")
+
     def validate_cloudfront_cache_fields(self, output_dir: Path, expected: Dict[str, Dict]):
         """Verify the aws.cloudfront cache and latency fields of processed CloudFront events.
 
@@ -621,6 +629,7 @@ class TestLogstashIntegration(unittest.TestCase):
 
         # Validate output counts
         self.validate_output_counts(output_dir, "https")
+        self.validate_raw_line_stored_once(output_dir)
 
         # Validate URL field parsing (path_parts, query_params, query_parts)
         self.validate_url_field_parsing(output_dir)
@@ -639,15 +648,18 @@ class TestLogstashIntegration(unittest.TestCase):
 
         # Validate output counts
         self.validate_output_counts(output_dir, "ftp")
+        self.validate_raw_line_stored_once(output_dir)
 
         # Each event field that ECS defines as a single value must not be an array
         events = self.load_processed_events(output_dir)
         for event in events:
             outcome = event.get("event", {}).get("outcome")
-            self.assertNotIsInstance(outcome, list, f"event.outcome must be a single value: {event.get('message')}")
+            self.assertNotIsInstance(
+                outcome, list, f"event.outcome must be a single value: {event.get('event', {}).get('original')}"
+            )
 
         # The kept IIS FTP RETR line replaces the common defaults instead of appending to them
-        retr = [e for e in events if "RETR /insight/superseded/" in e.get("message", "")]
+        retr = [e for e in events if "RETR /insight/superseded/" in e.get("event", {}).get("original", "")]
         self.assertEqual(1, len(retr), "Expected 1 processed IIS FTP RETR event")
         retr_event = retr[0]["event"]
         self.assertEqual("RETR", retr_event["action"])
@@ -667,6 +679,7 @@ class TestLogstashIntegration(unittest.TestCase):
 
         # Validate output counts
         self.validate_output_counts(output_dir, "cloudfront")
+        self.validate_raw_line_stored_once(output_dir)
 
         # time-taken (seconds) becomes milliseconds; cache fields come from the trailing columns
         self.validate_cloudfront_cache_fields(
@@ -717,6 +730,7 @@ class TestLogstashIntegration(unittest.TestCase):
         self.assertTrue(success, "Logstash pipeline failed for CloudFront JSON logs")
 
         self.validate_output_counts(output_dir, "cloudfront-json")
+        self.validate_raw_line_stored_once(output_dir)
 
         self.validate_cloudfront_cache_fields(
             output_dir,
