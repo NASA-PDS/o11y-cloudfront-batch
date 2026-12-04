@@ -248,6 +248,7 @@ tail -f /tmp/bad_logs_$(date +%Y-%m).txt
 | Logstash will not start | `systemctl --user status logstash`; `tail -n 50 /var/log/logstash/logstash-plain.log`; `cat /etc/logstash/env`; `ls /etc/logstash/pipelines/`. Re-run the deploy. If Logstash is not installed, a system administrator must run `logstash-bootstrap.sh` first. |
 | No data in OpenSearch | Run `smoke-test.sh`. Look at `ls -la /var/lib/logstash/plugins/inputs/s3/` and the Logstash log for S3 read errors. Check the node's S3 prefix has files. |
 | `not authorized to perform: s3:ListAllMyBuckets` in the log | `S3_CF_BUCKET_NAME` was empty at deploy. EN's CloudFront inputs template it in as `bucket => ""`, and the S3 plugin then tries to list every bucket, which the IAM policy does not allow. Redeploy with the real bucket (below). |
+| `cluster_block_exception` or `flood-stage watermark` in the log, writes return 403 | The OpenSearch disk is full. See [OpenSearch disk full](#opensearch-disk-full). |
 | Heap or memory pressure, slow pipelines | See [Tuning](#tuning). |
 | Parse failures | See [Bad logs](#bad-logs). Fix grok patterns in `shared/pds-filter.conf` and add a test case ([tests/README.md](../tests/README.md#adding-tests-for-a-new-log-format)). |
 | Config error after a change | Run the [integration tests](../tests/README.md#running-the-integration-tests-with-docker). To syntax-check one pipeline locally, build the configs and run `logstash -t -f config/logstash/config/pipelines/pipeline-pds-input-s3-<node>.conf` with the `.env` values exported. |
@@ -264,6 +265,30 @@ bash <(curl -fsSL "${DEPLOY_URL}")
 ```
 
 **Log locations (on the EC2):** `/var/log/logstash/logstash-plain.log`; `/var/log/logstash-bootstrap.log` (userdata bootstrap); `/tmp/bad_logs_YYYY-MM.txt`; `/var/log/egress-report.log`. Docker integration-test output is in `./output/` on your workstation.
+
+### OpenSearch disk full
+
+When a data node passes the flood-stage watermark (95% by default), OpenSearch puts the `read-only-allow-delete` block on the indices and the cluster can turn red. The Logstash log then shows `Retrying failed action {:status=>403 ...}` with `cluster_block_exception` and `disk usage exceeded flood-stage watermark`.
+
+Logstash keeps retrying and the persisted queue holds the events, so nothing is dropped and the pipelines resume on their own once writes are allowed again. Do not delete `/var/lib/logstash/queue` or the sincedb files while the cluster is blocked.
+
+1. Check disk per node in Dev Tools: `GET _cat/allocation?v`.
+2. Free space without deleting data by dropping the replicas. Run the two requests back to back, because the disk monitor re-applies the block within about 30 seconds while disks are over the watermark:
+
+   ```
+   PUT pds-weblogs-*/_settings
+   {"index.blocks.read_only_allow_delete": null}
+
+   PUT pds-weblogs-*/_settings
+   {"index.number_of_replicas": 0}
+   ```
+
+   There is no redundancy until the replicas are restored. Repeat both requests if the second is refused.
+3. Raise `ebs_volume_gb` (and `ebs_iops` for large volumes) for the domain in `cds-infra-deploy` and apply it. A gp3 volume is at most 3072 GB per node for `r6g.xlarge.search`.
+4. Restore redundancy once the volume change finishes: `PUT pds-weblogs-*/_settings` with `{"index.number_of_replicas": 1}`.
+5. Confirm indexing resumed: `events.out` moves in `_node/stats/pipelines/<node>` and the newest `@timestamp` in the current month's index reaches the present.
+
+Deleting indices is the last resort. A month that is deleted can only be read back by rolling the year's sincedb back, which re-reads every later object in that year; restoring from a snapshot is faster.
 
 ### Tuning
 
