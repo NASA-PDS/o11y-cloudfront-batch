@@ -25,13 +25,13 @@ name: 🤪 Unstable integration & delivery
 # Driving Event
 # -------------
 #
-# What event starts this workflow: a push to ``main`` (or ``master`` in old
-# parlance). For the "glob++" pattern syntax, see https://git.io/JJZQt
+# What event starts this workflow: a push to ``develop``. For the "glob++"
+# pattern syntax, see https://git.io/JJZQt
 
 on:
     push:
         branches:
-             - main
+             - develop
         paths-ignore:
             - 'CHANGELOG.md'
             - 'docs/requirements/**'

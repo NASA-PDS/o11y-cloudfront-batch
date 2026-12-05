@@ -83,6 +83,7 @@ def input_section(pipeline_conf_text):
     return pipeline_conf_text.split("\nfilter {", 1)[0]
 
 
+@unittest.skipIf(shutil.which("envsubst") is None, "the build script needs envsubst (gettext), which is not installed")
 class TestLogstashBuildConfig(unittest.TestCase):
     """Test cases for scripts/logstash_build_config.sh node filtering."""
 
