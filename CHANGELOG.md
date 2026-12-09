@@ -1,21 +1,54 @@
 # Changelog
 
-## [«unknown»](https://github.com/NASA-PDS/o11y-cloudfront-batch/tree/«unknown») (2026-10-06)
+## [2.2.0](https://github.com/NASA-PDS/o11y-cloudfront-batch/tree/2.2.0) (2026-12-09)
 
-[Full Changelog](https://github.com/NASA-PDS/o11y-cloudfront-batch/compare/v1.0.1...«unknown»)
+[Full Changelog](https://github.com/NASA-PDS/o11y-cloudfront-batch/compare/release/2.2.0...2.2.0)
+
+**Other closed issues:**
+
+- Remove replicas from the production web log indices to recover from the full disk [\#155](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/155)
+
+## [release/2.2.0](https://github.com/NASA-PDS/o11y-cloudfront-batch/tree/release/2.2.0) (2026-12-05)
+
+[Full Changelog](https://github.com/NASA-PDS/o11y-cloudfront-batch/compare/v2.1.0...release/2.2.0)
+
+**Defects:**
+
+- OpenSearch production domain is out of disk and blocks indexing of web logs [\#146](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/146) [[s.critical](https://github.com/NASA-PDS/o11y-cloudfront-batch/labels/s.critical)]
+
+**Other closed issues:**
+
+- Store the raw log line once by removing the duplicate message field [\#148](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/148)
+- Create Logstash EC2 DNS record in the shared private hosted zone [\#122](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/122)
+
+## [v2.1.0](https://github.com/NASA-PDS/o11y-cloudfront-batch/tree/v2.1.0) (2026-11-11)
+
+[Full Changelog](https://github.com/NASA-PDS/o11y-cloudfront-batch/compare/v2.0.0...v2.1.0)
+
+**Defects:**
+
+- Logstash EC2 Route53 record is not in a private hosted zone and should be removed [\#121](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/121) [[s.medium](https://github.com/NASA-PDS/o11y-cloudfront-batch/labels/s.medium)]
+
+## [v2.0.0](https://github.com/NASA-PDS/o11y-cloudfront-batch/tree/v2.0.0) (2026-10-30)
+
+[Full Changelog](https://github.com/NASA-PDS/o11y-cloudfront-batch/compare/v1.0.1...v2.0.0)
 
 **Requirements:**
 
+- As a Node Operator, I want to deploy with only specific PDS node pipelines enabled [\#112](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/112)
 - As a CloudOps Engineer, I want to ingest and parse CloudFront access logs in JSON format [\#75](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/75)
 - As a CloudOps Engineer, I want to ingest and parse CloudFront access logs in legacy W3C tab-delimited format [\#71](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/71)
 - As a user, I want to automatically deploy all cloudfront batch observability components [\#53](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/53)
 
 **Defects:**
 
+- Logstash falls behind on log processing due to insufficient JVM heap [\#107](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/107)
 - Terraform mistakenly expires logs after 30 days [\#66](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/66) [[s.high](https://github.com/NASA-PDS/o11y-cloudfront-batch/labels/s.high)]
 
 **Other closed issues:**
 
+- Update Logstash EC2 to connect through bastion host [\#109](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/109)
+- Update Logstash EC2 to Oracle Linux 9 SA-provided AMI [\#102](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/102)
 - Test uploading web logs to S3 logs bucket via DUM [\#72](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/72)
 
 ## [v1.0.1](https://github.com/NASA-PDS/o11y-cloudfront-batch/tree/v1.0.1) (2025-10-08)
