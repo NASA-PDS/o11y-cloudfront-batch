@@ -45,7 +45,7 @@ jobs:
               uses: actions/cache@v6
               with:
                   path: ~/.cache/pip
-                  key: pds-${{runner.os}}-py-${{hashFiles('**/*.whl')}}
+                  key: pds-${{runner.os}}-py-${{hashFiles('setup.cfg', 'pyproject.toml')}}
                   restore-keys: pds-${{runner.os}}-py-
 
             - name: 🔬 Unit Tests and Linting
