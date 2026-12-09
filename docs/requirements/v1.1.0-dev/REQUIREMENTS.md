@@ -68,3 +68,15 @@ This requirement is not impacted by the current version
 
 
 This requirement is not impacted by the current version
+## As a Node Operator, I want to deploy with only specific PDS node pipelines enabled ([#112](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/112)) 
+
+
+This requirement is not impacted by the current version
+## Allow deploying with only specific PDS node pipelines enabled ([#114](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/114)) 
+
+
+This requirement is not impacted by the current version
+## As a Node Operator, I want Logstash sincedb files backed up to and restored from a shared S3 backup bucket ([#116](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/116)) 
+
+
+This requirement is not impacted by the current version
