@@ -1,16 +1,8 @@
 # Changelog
 
-## [2.2.0](https://github.com/NASA-PDS/o11y-cloudfront-batch/tree/2.2.0) (2026-12-09)
+## [«unknown»](https://github.com/NASA-PDS/o11y-cloudfront-batch/tree/«unknown») (2026-12-09)
 
-[Full Changelog](https://github.com/NASA-PDS/o11y-cloudfront-batch/compare/release/2.2.0...2.2.0)
-
-**Other closed issues:**
-
-- Remove replicas from the production web log indices to recover from the full disk [\#155](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/155)
-
-## [release/2.2.0](https://github.com/NASA-PDS/o11y-cloudfront-batch/tree/release/2.2.0) (2026-12-05)
-
-[Full Changelog](https://github.com/NASA-PDS/o11y-cloudfront-batch/compare/v2.1.0...release/2.2.0)
+[Full Changelog](https://github.com/NASA-PDS/o11y-cloudfront-batch/compare/v2.1.0...«unknown»)
 
 **Defects:**
 
@@ -18,6 +10,7 @@
 
 **Other closed issues:**
 
+- Remove replicas from the production web log indices to recover from the full disk [\#155](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/155)
 - Store the raw log line once by removing the duplicate message field [\#148](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/148)
 - Create Logstash EC2 DNS record in the shared private hosted zone [\#122](https://github.com/NASA-PDS/o11y-cloudfront-batch/issues/122)
 
