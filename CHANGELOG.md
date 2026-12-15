@@ -1,6 +1,6 @@
 # Changelog
 
-## [«unknown»](https://github.com/NASA-PDS/o11y-cloudfront-batch/tree/«unknown») (2026-12-09)
+## [«unknown»](https://github.com/NASA-PDS/o11y-cloudfront-batch/tree/«unknown») (2026-12-15)
 
 [Full Changelog](https://github.com/NASA-PDS/o11y-cloudfront-batch/compare/v2.1.0...«unknown»)
 
