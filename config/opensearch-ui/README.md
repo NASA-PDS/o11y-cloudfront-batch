@@ -4,6 +4,61 @@
 
 The **[Batch] Archive Downloads Monitoring** dashboard counts downloads from each node's data archive, not website browsing. It does this with one dashboard-level filter, **Archive paths (all nodes)**, which is applied to the `pds-weblogs*` index pattern. The filter works on fields already in the indexed events, so changing it does not require reprocessing data.
 
+The **[Batch] CloudFront Egress** dashboard tracks data leaving the PDS through CloudFront, separately from archive downloads. See [CloudFront egress dashboard](#cloudfront-egress-dashboard).
+
+## Importing the export
+
+The dashboards are served by the AWS-hosted OpenSearch UI Application from [o11y-platform](https://github.com/NASA-PDS/o11y-platform/blob/main/terraform/README.md#phase-8---opensearch-ui-application), which uses IAM sign-in and workspaces. Import with the [script](#import-with-the-script) or in the UI:
+
+1. Sign in to AWS with a role that is an admin or collaborator on the workspace, and get the application URL:
+
+   ```bash
+   CDS_INFRA_DEPLOY_DIR="<path-to-cds-infra-deploy>"
+   VENUE="<dev|test|prod>"
+   cd "${CDS_INFRA_DEPLOY_DIR}/venues/${VENUE}/o11y-platform/opensearch-ui"
+   terragrunt output -raw application_endpoint
+   ```
+
+2. Open the URL and the workspace that holds the web analytics dashboards.
+3. Open **Dashboards management** > **Saved objects** and choose **Import**.
+4. Select `export.ndjson` and, when prompted, the data source named after the OpenSearch domain.
+5. Choose to overwrite existing objects when asked about conflicts. The objects keep their IDs, so an import replaces the dashboards and visualizations in place and does not duplicate them.
+6. Open each dashboard and confirm that its panels load.
+
+### Import with the script
+
+`opensearch-ui-import` (installed with `pip install -e .`) does the whole import. It finds the data source in the workspace, signs each request with SigV4, shows the target, and asks before it imports. Sign in first, for example with `aws sso login`. The calling role must be a workspace collaborator with **Read and write** or **Admin**.
+
+Open the workspace in the browser. Its URL looks like `https://<app-host>/w/<workspace-id>/app/...`. Copy the host and the workspace ID from it:
+
+```bash
+PROFILE_NAME="<sso-profile>"
+APP_HOST="<app-host>"            # host from the browser URL
+WORKSPACE_ID="<workspace-id>"    # the part after /w/ in the browser URL
+
+# Show the target and stop
+opensearch-ui-import --profile "${PROFILE_NAME}" --endpoint "${APP_HOST}" \
+  --workspace-id "${WORKSPACE_ID}" --dry-run
+
+# Import (asks for confirmation; add --yes to skip it)
+opensearch-ui-import --profile "${PROFILE_NAME}" --endpoint "${APP_HOST}" \
+  --workspace-id "${WORKSPACE_ID}"
+```
+
+- `--endpoint` takes the application host (a full URL also works). Instead, `--application-name` takes the application's name and reads the host from AWS. The name is `application_name` in the venue's `o11y-platform/opensearch-ui/terragrunt.hcl` in `cds-infra-deploy` (`pds-<venue>-o11y-ui`), and the lookup needs credentials for the account that owns the application.
+- `--workspace-name` looks the workspace ID up through the workspace API instead; if that call fails, pass `--workspace-id`.
+- `--data-source` (title or ID) is needed only when the workspace has more than one data source.
+- `--export-file` defaults to `config/opensearch-ui/export.ndjson`, so run it from the repository root.
+- The import overwrites objects with the same IDs. The exit status is 0 on success, 1 if you decline, and 2 on an error.
+
+| Symptom | Check |
+|---|---|
+| `Could not read the application from AWS` or `No OpenSearch UI application named ...` | Only for `--application-name`. The profile is for a different account, the name differs from `application_name`, or the region is wrong. Use `--endpoint` instead. |
+| `HTTP 401` | The request was signed for the wrong region. Check `--region`. |
+| `HTTP 403`, `Invalid workspace permission` | The role is not a workspace collaborator with write access. The CLI signs as the role of `--profile`, which may differ from the role you use in the browser. Add that role under the workspace **Collaborators**. |
+| `Expected one data source, found 0` or `2` | Pass `--data-source` with the title or ID listed in the message. |
+| `Import was not successful` with `missing_references` | The data source is wrong, or the export references an object that is not in the file. |
+
 ## How the filter works
 
 The filter is a custom query with one clause per node. A clause matches the node (`organization.name`) and any one of the node's `url.path` prefixes:
@@ -67,6 +122,40 @@ curl -sS "${DISTRIBUTION_URL}/?delimiter=/"
 ```
 
 The `Prefix` values under `CommonPrefixes` in the XML are the top-level folders. A few distributions refuse the listing with HTTP 403; their hostnames still work for the `url.domain` match. Repeat the first command before adding the clause, because the site's list of distributions can change.
+
+## CloudFront egress dashboard
+
+**[Batch] CloudFront Egress** answers who is downloading data through CloudFront, what they download, and how much. It needs no new tag or reprocessing: the dashboard query is `event.dataset:*.cloudfront.*`, and the pipeline already sets that dataset on every CloudFront event (`en.cloudfront.main`, `en.cloudfront.legacy`).
+
+IMG appears because EN's distribution serves `/data/store/img/`. The pipeline sets `organization.name` to `img` for those requests, so the dataset is `en.cloudfront.*` and the node is `img`. Use `organization.name` to split nodes; use `event.dataset` to select CloudFront.
+
+Volume is the sum of `http.response.body.bytes` for status 200 and 206. Each panel carries that status filter itself; the dashboard query only selects CloudFront.
+
+| Question | Panels |
+|---|---|
+| How much, and from which node | Egress, request and unique-IP metrics; volume over time by node; by node; by host header; top 5 domains over time; cache result by node |
+| Who | Map; top domains; top countries; top source IPs with domain; top users with their top agents; bot vs. human by volume; top clients by tool (`user_agent.name`) |
+| What and why | Top folders 3 and 4 levels deep (`url.path_depth`); top objects; top referrers; cache result by volume |
+
+The folder tables use the `include` regular expression in each table's JSON input to keep one depth from `url.path_depth`, which holds every prefix of the path. Edit that expression in the visualization to change the depth.
+
+A new CloudFront source (for example a separate IMG distribution) is picked up once its input sets an `event.dataset` containing `.cloudfront.`.
+
+## CloudFront traffic quality dashboard
+
+**[Batch] CloudFront Traffic Quality** (query `event.dataset:*.cloudfront.*`) finds bots, spoofed user agents, and blocked or edge-generated traffic. Every panel is a heuristic that produces candidates to check, not a verdict.
+
+| Signal | Panel | How it works |
+|---|---|---|
+| Declared AI crawlers | Declared AI Crawlers | Matches crawler names in `user_agent.original.text` (case-insensitive). A crawler that hides its name is not counted. Update the name list in the visualization as crawlers change. |
+| Rotating user agents | IPs Rotating User Agents | Source IPs ranked by distinct `user_agent.original` values. |
+| Browser agent, bot behavior | Browser Agents with No Referrer | Browser agents (`user_agent.name`) with no referrer, ranked by distinct paths. |
+| Browser agent from a cloud host | Browser Agents from Cloud Hosts | Browser agents whose `source.registered_domain` is a cloud or hosting provider. Extend the domain list in the visualization. |
+| Spoofed search bot | Search Bot Agents Failing Reverse DNS | Googlebot or bingbot agents whose reverse DNS is not Google or Microsoft. A source with no reverse DNS record shows its IP as `source.domain`, so verify before blocking. |
+| Connection and network | HTTP Version by Agent Type, Browser Agents on HTTP/1.1, Top ASNs, Browser Agents by ASN, TLS Version and Cipher, Range Requests by Tool and over time | Uses `http.version`, `source.as.number`, `tls.*` and `aws.cloudfront.range_start`. A panel shows only events that carry its field; the ASN is in the CloudFront JSON logs only. Real browsers use HTTP/2 or 3, so a browser agent on HTTP/1.1, or one from a hosting provider's ASN, is a scraper candidate. |
+| Blocked and edge-generated traffic | Result Type over time, Detailed Result Types, 403 Responses by Source, 403 Top Paths | `aws.cloudfront.*result_type` values and 403 responses. AWS WAF denials appear in the CloudFront log only as 403 responses. Per-rule WAF block counts are in the WAF logs, which this pipeline does not load. |
+
+The dashboard also reuses the Bot vs. Human, Bot Share by node, Top Error Sources, and Suspicious Query Sources panels.
 
 ## Changing the filter
 
