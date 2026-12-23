@@ -84,8 +84,12 @@ echo "Logstash $LOGSTASH_VERSION installed"
 echo "--- Installing Logstash plugins ---"
 # Update aws integration plugin — bundled version has a PageableResponse
 # incompatibility with aws-sdk-core 3.213+
+# The plugin manager runs with a 1G heap by default, which is too small to
+# resolve plugin dependencies.
+export LS_JAVA_OPTS="-Xmx3g"
 /usr/share/logstash/bin/logstash-plugin update logstash-integration-aws
 /usr/share/logstash/bin/logstash-plugin install logstash-filter-tld logstash-output-opensearch
+unset LS_JAVA_OPTS
 echo "Plugins installed"
 
 # ----------------------------------------
