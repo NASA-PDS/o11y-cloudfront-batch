@@ -8,7 +8,7 @@ The **[Batch] CloudFront Egress** dashboard tracks data leaving the PDS through 
 
 ## Importing the export
 
-The dashboards are served by the AWS-hosted OpenSearch UI Application from [o11y-platform](https://github.com/NASA-PDS/o11y-platform/blob/main/terraform/README.md#phase-8---opensearch-ui-application), which uses IAM sign-in and workspaces. Import is a manual step in the UI.
+The dashboards are served by the AWS-hosted OpenSearch UI Application from [o11y-platform](https://github.com/NASA-PDS/o11y-platform/blob/main/terraform/README.md#phase-8---opensearch-ui-application), which uses IAM sign-in and workspaces. Import with the [script](#import-with-the-script) or in the UI:
 
 1. Sign in to AWS with a role that is an admin or collaborator on the workspace, and get the application URL:
 
@@ -25,64 +25,38 @@ The dashboards are served by the AWS-hosted OpenSearch UI Application from [o11y
 5. Choose to overwrite existing objects when asked about conflicts. The objects keep their IDs, so an import replaces the dashboards and visualizations in place and does not duplicate them.
 6. Open each dashboard and confirm that its panels load.
 
-### Import with the API
+### Import with the script
 
-The application exposes the Saved Objects API under each workspace, signed with SigV4 (service `opensearch`). The calling role must be a workspace collaborator with **Read and write** or **Admin**. Requires curl 7.76 or later and `jq`.
+`opensearch-ui-import` (installed with `pip install -e .`) does the whole import. It reads the application endpoint from AWS, finds the data source in the workspace, signs each request with SigV4, shows the target, and asks before it imports. Sign in first, for example with `aws sso login`. The calling role must be a workspace collaborator with **Read and write** or **Admin**.
 
-1. Copy the host and workspace ID from the browser URL of the workspace, which looks like `https://<app-host>/w/<workspace-id>/app/...`, and load credentials:
+```bash
+PROFILE_NAME="<sso-profile>"
+APP_NAME="<application_name from the venue's opensearch-ui/terragrunt.hcl>"
+WORKSPACE_ID="<workspace-id from the browser URL /w/<workspace-id>/>"
 
-   ```bash
-   REGION="us-west-2"
-   PROFILE_NAME="<sso-profile>"
-   APP_HOST="<app-host>"            # host only, no https://
-   WORKSPACE_ID="<workspace-id>"
-   REPO_DIR="<path-to-this-checkout>"
+# Show the target and stop
+opensearch-ui-import --profile "${PROFILE_NAME}" --application-name "${APP_NAME}" \
+  --workspace-id "${WORKSPACE_ID}" --dry-run
 
-   eval "$(aws configure export-credentials \
-     --profile "${PROFILE_NAME}" \
-     --format env)"
-   ```
+# Import (asks for confirmation; add --yes to skip it)
+opensearch-ui-import --profile "${PROFILE_NAME}" --application-name "${APP_NAME}" \
+  --workspace-id "${WORKSPACE_ID}"
+```
 
-2. Find the data source ID for the domain:
-
-   ```bash
-   curl --silent --show-error --fail-with-body \
-     "https://${APP_HOST}/w/${WORKSPACE_ID}/api/saved_objects/_find?type=data-source" \
-     --aws-sigv4 "aws:amz:${REGION}:opensearch" \
-     --user "${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}" \
-     --header "x-amz-security-token: ${AWS_SESSION_TOKEN}" \
-     --header "osd-xsrf: true" \
-     | jq --raw-output '.saved_objects[] | "\(.id)  \(.attributes.title)"'
-   ```
-
-   Pick the one named after the domain:
-
-   ```bash
-   DATA_SOURCE_ID="<data-source-id-from-above>"
-   ```
-
-3. Import:
-
-   ```bash
-   curl --silent --show-error --fail-with-body --request POST \
-     "https://${APP_HOST}/w/${WORKSPACE_ID}/api/saved_objects/_import?overwrite=true&dataSourceId=${DATA_SOURCE_ID}" \
-     --aws-sigv4 "aws:amz:${REGION}:opensearch" \
-     --user "${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}" \
-     --header "x-amz-security-token: ${AWS_SESSION_TOKEN}" \
-     --header "osd-xsrf: true" \
-     --form "file=@${REPO_DIR}/config/opensearch-ui/export.ndjson" \
-     | jq '{success, successCount, errors}'
-   ```
-
-   Expect `"success": true`. The IDs stay the same, so a later import with `overwrite=true` updates the objects in place.
+- `--workspace-name` looks the ID up through the workspace API instead; if that call fails, pass `--workspace-id`.
+- `--data-source` (title or ID) is needed only when the workspace has more than one data source.
+- `--endpoint` takes the application host and skips the AWS lookup.
+- `--export-file` defaults to `config/opensearch-ui/export.ndjson`, so run it from the repository root.
+- The import overwrites objects with the same IDs. The exit status is 0 on success, 1 if you decline, and 2 on an error.
 
 | Symptom | Check |
 |---|---|
-| `curl: (6) Could not resolve host: https` | `APP_HOST` includes `https://`; set the host only. |
-| `401 Unauthorized` | The request is unsigned or signed for the wrong region. Check that `REGION` matches the region in the app host. |
-| `403` | Credentials expired (re-run step 1), or the role is not a workspace collaborator with write access. |
-| `400` mentioning xsrf | The `osd-xsrf: true` header is missing. |
-| `errors` lists `missing_references` | The data source ID is wrong; re-run step 2. |
+| `Could not read the application from AWS` | Credentials expired or the profile is wrong: run `aws sso login`. Check `--region`. |
+| `No OpenSearch UI application named ...` | The name differs from `application_name`, or the region is wrong. |
+| `HTTP 401` | The request was signed for the wrong region. Check `--region`. |
+| `HTTP 403`, `Invalid workspace permission` | The role is not a workspace collaborator with write access. The CLI signs as the role of `--profile`, which may differ from the role you use in the browser. Add that role under the workspace **Collaborators**. |
+| `Expected one data source, found 0` or `2` | Pass `--data-source` with the title or ID listed in the message. |
+| `Import was not successful` with `missing_references` | The data source is wrong, or the export references an object that is not in the file. |
 
 ## How the filter works
 
