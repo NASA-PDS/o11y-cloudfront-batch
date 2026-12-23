@@ -14,6 +14,7 @@ import time
 import unittest
 import uuid
 from pathlib import Path
+from typing import Any
 from typing import Dict
 from typing import List
 from typing import Tuple
@@ -601,6 +602,25 @@ class TestLogstashIntegration(unittest.TestCase):
             self.assertNotIn("duration", event.get("event", {}), "event.duration must not carry CloudFront timings")
             self.assertEqual(event.get("temp", {}), {}, "CloudFront staging fields must not be left in [temp]")
 
+    def validate_cloudfront_request_fields(self, output_dir: Path, expected: Dict[str, Dict]):
+        """Verify the connection, response and range fields of processed CloudFront events.
+
+        Args:
+            output_dir: Pipeline output directory.
+            expected: Per source address, a dict whose keys are dotted field names and whose values are the
+                expected values. A value of None means the field must not be set.
+        """
+        by_source = {e.get("source", {}).get("address"): e for e in self.load_processed_events(output_dir)}
+        for address, want in expected.items():
+            self.assertIn(address, by_source, f"Expected a processed CloudFront event for {address}")
+            event = by_source[address]
+            for dotted, value in want.items():
+                found: Any = event
+                for part in dotted.split("."):
+                    found = found.get(part) if isinstance(found, dict) else None
+                self.assertEqual(found, value, f"{dotted} for {address}")
+            self.assertEqual(event.get("temp", {}), {}, "CloudFront staging fields must not be left in [temp]")
+
     def validate_cloudfront_organizations(self, output_dir: Path, expected: Dict[str, str]):
         """Verify organization.name of EN CloudFront events, which is derived from /data/store/<node>/ paths.
 
@@ -704,6 +724,30 @@ class TestLogstashIntegration(unittest.TestCase):
             },
         )
 
+        # The W3C trailing columns give the connection and response details; the format has no ASN
+        self.validate_cloudfront_request_fields(
+            output_dir,
+            {
+                "198.51.100.194": {
+                    "http.version": "1.1",
+                    "tls.version": "1.3",
+                    "tls.version_protocol": "tls",
+                    "tls.cipher": "TLS_AES_128_GCM_SHA256",
+                    "http.response.mime_type": "application/vnd.efi.img",
+                    "aws.cloudfront.content_length": 264467400,
+                    "aws.cloudfront.range_start": None,
+                    "aws.cloudfront.range_end": None,
+                    "source.as": None,
+                },
+                "198.51.100.8": {
+                    "http.response.status_code": 206,
+                    "aws.cloudfront.content_length": 2048,
+                    "aws.cloudfront.range_start": 0,
+                    "aws.cloudfront.range_end": 2047,
+                },
+            },
+        )
+
         # /data/store/<node>/ sets the node (lower case, like the dashboard prefixes); anything else,
         # including a bare /data/store/<node> or an upper-case folder, stays en
         self.validate_cloudfront_organizations(
@@ -750,6 +794,32 @@ class TestLogstashIntegration(unittest.TestCase):
                     "detailed_result_type": "FunctionGeneratedResponse",
                     "time_taken_ms": 1.0,
                     "time_to_first_byte_ms": 1.0,
+                },
+            },
+        )
+
+        # The JSON format adds the ASN and cache behavior; a "-" range leaves the range fields unset
+        self.validate_cloudfront_request_fields(
+            output_dir,
+            {
+                "198.51.100.42": {
+                    "source.as.number": 52253,
+                    "http.version": "1.1",
+                    "tls.version": "1.3",
+                    "tls.version_protocol": "tls",
+                    "tls.cipher": "TLS_AES_128_GCM_SHA256",
+                    "http.response.mime_type": "text/html",
+                    "aws.cloudfront.content_length": 722,
+                    "aws.cloudfront.behavior_path_pattern": "/portal*",
+                    "aws.cloudfront.range_start": None,
+                    "aws.cloudfront.range_end": None,
+                },
+                "198.51.100.43": {
+                    "http.response.status_code": 206,
+                    "source.as.number": 396982,
+                    "aws.cloudfront.content_length": 2048,
+                    "aws.cloudfront.range_start": 0,
+                    "aws.cloudfront.range_end": 2047,
                 },
             },
         )

@@ -131,6 +131,11 @@ config/logstash/config/
 | `aws.cloudfront.result_type`, `.response_result_type`, `.detailed_result_type` | CloudFront cache result, e.g. `Hit`, `Miss`, `Error` (CloudFront events only) |
 | `aws.cloudfront.edge_location` | CloudFront edge location, e.g. `FRA56-P2` (CloudFront events only) |
 | `aws.cloudfront.time_taken_ms`, `.time_to_first_byte_ms` | CloudFront latency in milliseconds; `time_to_first_byte_ms` is not set when CloudFront records `-` |
+| `source.as.number` | Autonomous system number of the client (CloudFront JSON events only); not set when absent |
+| `http.version`, `tls.version`, `tls.version_protocol`, `tls.cipher` | HTTP version (`1.1`, `2.0`), TLS version (`1.3`) and protocol (`tls`), and cipher of the client connection (CloudFront events only); not set for plain HTTP |
+| `http.response.mime_type`, `aws.cloudfront.content_length` | Response content type and the object's `Content-Length` (CloudFront events only). `content_length` is the `Content-Length` of the response (the range length for a range request); `http.response.body.bytes` is the bytes CloudFront sent, headers included |
+| `aws.cloudfront.range_start`, `.range_end` | Byte range of a range request (CloudFront events only); not set when the request had no range |
+| `aws.cloudfront.behavior_path_pattern` | Path pattern of the cache behavior that served the request (CloudFront JSON events only) |
 
 **Bad logs:** events with certain failure tags go to `/tmp/bad_logs_YYYY-MM.txt` on the EC2 instead of OpenSearch. See [Bad logs](docs/operations.md#bad-logs).
 
