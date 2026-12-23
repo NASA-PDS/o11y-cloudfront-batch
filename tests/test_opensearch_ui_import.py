@@ -2,10 +2,14 @@
 import json
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
+from botocore.auth import SigV4Auth  # type: ignore
+from botocore.awsrequest import AWSRequest  # type: ignore
+from botocore.credentials import Credentials  # type: ignore
 from botocore.exceptions import ClientError  # type: ignore
 
 from pds.o11y_batch.opensearch_ui_import import ApplicationNotFoundError
@@ -205,6 +209,29 @@ class TestSendAndImport(unittest.TestCase):
         sigv4.assert_called_once_with(credentials, "opensearch", "us-west-2")
         sigv4.return_value.add_auth.assert_called_once()
         self.assertEqual(request.call_args.kwargs["headers"]["osd-xsrf"], "true")
+
+    @patch(f"{MODULE}.requests.request")
+    @patch(f"{MODULE}.boto3.Session")
+    def test_signature_ignores_the_body_and_content_type(self, session, request):
+        """The signature matches an empty-payload signature, as curl produces, and does not cover Content-Type."""
+        credentials = Credentials("AKIAEXAMPLE", "secretexample", "tokenexample")
+        session.return_value.get_credentials.return_value = credentials
+        request.return_value = response({})
+        url = f"https://{HOST}/w/ws1/api/saved_objects/_import?overwrite=true"
+        moment = datetime(2026, 12, 23, 12, 0, 0)
+
+        with patch("botocore.auth.get_current_datetime", return_value=moment):
+            make_importer(Path("x"))._send(
+                "POST", url, body=b"--boundary\r\nupload\r\n", headers={"Content-Type": "multipart/form-data"}
+            )
+            expected = AWSRequest(method="POST", url=url, data=b"", headers={"osd-xsrf": "true"})
+            SigV4Auth(credentials, "opensearch", "us-west-2").add_auth(expected)
+
+        sent = request.call_args.kwargs
+        self.assertEqual(sent["headers"]["Authorization"], expected.headers["Authorization"])
+        self.assertIn("SignedHeaders=host;osd-xsrf;x-amz-date;x-amz-security-token,", sent["headers"]["Authorization"])
+        self.assertEqual(sent["headers"]["Content-Type"], "multipart/form-data")
+        self.assertEqual(sent["data"], b"--boundary\r\nupload\r\n")
 
     @patch(f"{MODULE}.requests.request")
     @patch(f"{MODULE}.boto3.Session")

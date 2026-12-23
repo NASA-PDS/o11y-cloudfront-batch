@@ -164,18 +164,32 @@ class DashboardImporter:
     ) -> requests.Response:
         """Send a SigV4-signed request and return the response.
 
+        The application checks the signature against the hash of an empty payload and does not sign the
+        Content-Type header, which is what ``curl --aws-sigv4`` sends for a form upload. The request is signed
+        that way, and the body and the extra headers are attached afterwards. Signing a hash of the real body
+        is rejected with HTTP 401.
+
+        Args:
+            method (str): HTTP method.
+            url (str): Full request URL.
+            body (Optional[bytes]): Request body, sent but not part of the signature.
+            headers (Optional[Dict[str, str]]): Extra headers, such as Content-Type, sent but not signed.
+
         Raises:
             OpenSearchUiRequestError: If the application answers with an error status or cannot be reached.
         """
-        request_headers = {"osd-xsrf": "true", **(headers or {})}
         credentials = self._boto_session().get_credentials()
         if credentials is None:
             raise OpenSearchUiRequestError("No AWS credentials found. Sign in first, for example with aws sso login.")
-        request = AWSRequest(method=method, url=url, data=body, headers=request_headers)
+        request = AWSRequest(method=method, url=url, data=b"", headers={"osd-xsrf": "true"})
         SigV4Auth(credentials, SIGNING_NAME, self.region).add_auth(request)
         try:
             response = requests.request(
-                method, url, data=body, headers=dict(request.headers), timeout=REQUEST_TIMEOUT_SECONDS
+                method,
+                url,
+                data=body,
+                headers={**dict(request.headers), **(headers or {})},
+                timeout=REQUEST_TIMEOUT_SECONDS,
             )
         except requests.RequestException as error:
             raise OpenSearchUiRequestError(f"{method} {url} failed: {error}") from error
