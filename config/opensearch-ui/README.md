@@ -27,32 +27,33 @@ The dashboards are served by the AWS-hosted OpenSearch UI Application from [o11y
 
 ### Import with the script
 
-`opensearch-ui-import` (installed with `pip install -e .`) does the whole import. It reads the application endpoint from AWS, finds the data source in the workspace, signs each request with SigV4, shows the target, and asks before it imports. Sign in first, for example with `aws sso login`. The calling role must be a workspace collaborator with **Read and write** or **Admin**.
+`opensearch-ui-import` (installed with `pip install -e .`) does the whole import. It finds the data source in the workspace, signs each request with SigV4, shows the target, and asks before it imports. Sign in first, for example with `aws sso login`. The calling role must be a workspace collaborator with **Read and write** or **Admin**.
+
+Open the workspace in the browser. Its URL looks like `https://<app-host>/w/<workspace-id>/app/...`. Copy the host and the workspace ID from it:
 
 ```bash
 PROFILE_NAME="<sso-profile>"
-APP_NAME="<application_name from the venue's opensearch-ui/terragrunt.hcl>"
-WORKSPACE_ID="<workspace-id from the browser URL /w/<workspace-id>/>"
+APP_HOST="<app-host>"            # host from the browser URL
+WORKSPACE_ID="<workspace-id>"    # the part after /w/ in the browser URL
 
 # Show the target and stop
-opensearch-ui-import --profile "${PROFILE_NAME}" --application-name "${APP_NAME}" \
+opensearch-ui-import --profile "${PROFILE_NAME}" --endpoint "${APP_HOST}" \
   --workspace-id "${WORKSPACE_ID}" --dry-run
 
 # Import (asks for confirmation; add --yes to skip it)
-opensearch-ui-import --profile "${PROFILE_NAME}" --application-name "${APP_NAME}" \
+opensearch-ui-import --profile "${PROFILE_NAME}" --endpoint "${APP_HOST}" \
   --workspace-id "${WORKSPACE_ID}"
 ```
 
-- `--workspace-name` looks the ID up through the workspace API instead; if that call fails, pass `--workspace-id`.
+- `--endpoint` takes the application host (a full URL also works). Instead, `--application-name` takes the application's name and reads the host from AWS. The name is `application_name` in the venue's `o11y-platform/opensearch-ui/terragrunt.hcl` in `cds-infra-deploy` (`pds-<venue>-o11y-ui`), and the lookup needs credentials for the account that owns the application.
+- `--workspace-name` looks the workspace ID up through the workspace API instead; if that call fails, pass `--workspace-id`.
 - `--data-source` (title or ID) is needed only when the workspace has more than one data source.
-- `--endpoint` takes the application host and skips the AWS lookup.
 - `--export-file` defaults to `config/opensearch-ui/export.ndjson`, so run it from the repository root.
 - The import overwrites objects with the same IDs. The exit status is 0 on success, 1 if you decline, and 2 on an error.
 
 | Symptom | Check |
 |---|---|
-| `Could not read the application from AWS` | Credentials expired or the profile is wrong: run `aws sso login`. Check `--region`. |
-| `No OpenSearch UI application named ...` | The name differs from `application_name`, or the region is wrong. |
+| `Could not read the application from AWS` or `No OpenSearch UI application named ...` | Only for `--application-name`. The profile is for a different account, the name differs from `application_name`, or the region is wrong. Use `--endpoint` instead. |
 | `HTTP 401` | The request was signed for the wrong region. Check `--region`. |
 | `HTTP 403`, `Invalid workspace permission` | The role is not a workspace collaborator with write access. The CLI signs as the role of `--profile`, which may differ from the role you use in the browser. Add that role under the workspace **Collaborators**. |
 | `Expected one data source, found 0` or `2` | Pass `--data-source` with the title or ID listed in the message. |
